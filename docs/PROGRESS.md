@@ -131,11 +131,15 @@ Live at `https://<public ip>` (`terraform output public_ip`). Ticked = shown on 
 - [x] HTTPS with a Let's Encrypt certificate for the IP. Without a session, `/`, `/airflow`, `/grafana` and `/browser` redirect to the login and the API answers 401.
 - [x] Data functions on RDS: daily chart 60 ms median, 184 ms max; everything else under 25 ms. Last 5 NVDA closes match the mart.
 - [x] Whole flow in a headless browser on the laptop, also at phone width.
-- [ ] The same flow, logged in, on the public address: not done. **Owner's first login.**
+- [x] Logged in on the public address: the owner's first visit (21:50) with the forced password change, charts, companies and reports pages; all answered 200, chart data at most 144 ms. One report request got 503 because a stream session had paused the agents.
+- [ ] A report written through the public page: not done yet.
 
 **M5 Analysis agent**
 - [x] 12-company quality test on AWS: 12 of 12; median 13.8 s, max 30.9 s (`docs/eval/analysis_eval.json`).
 - [ ] Read 4 reports against the filings. **Owner's step.**
+
+**Stop and start** (what the schedule does every day)
+- [x] Site back by itself 19 s after the start command, all 7 services running, metadata block restored, stream containers stay off.
 
 **M6 Monitoring**
 - [x] 8 CloudWatch alarms, 10 Grafana rules healthy. `container-loop` fired during the drill; Grafana published high alerts to SNS.
@@ -143,6 +147,6 @@ Live at `https://<public ip>` (`terraform output public_ip`). Ticked = shown on 
 - [ ] Alerts reach a person: the SNS topic has no subscriber yet. **Needs an e-mail address.**
 - [ ] Langfuse, uptime check, dead-man ping: need accounts.
 
-**Stream session** (20 min, US market open): 18,732 one-minute bars covering 5 trading days for 12 stocks, 0 parse errors; intraday charts have data.
+**Stream session** (20 min, US market open): 133,264 crypto trades and 18,960 one-minute bars covering 5 trading days for 12 stocks, 0 late, 0 parse errors; agents came back by themselves; intraday charts have data.
 
 **M7 game days and M8 live run** need calendar time and are not started.
