@@ -3,6 +3,7 @@
 from datetime import date
 
 from agents.analysis.agent import FIGURES, RATIOS, SECTIONS, build, check_text, pack_text
+from agents.eval.analysis_eval import judge
 
 
 def period(doc_id, **over):
@@ -63,3 +64,15 @@ def test_missing_sections_are_reported():
 
 def test_the_model_sees_missing_values_as_not_reported():
     assert '"Net income": "not reported"' in pack_text(PACK)
+
+
+def test_quality_judge_catches_silent_gaps_and_wrong_numbers():
+    row = dict.fromkeys(FIGURES, 1.0) | {"eps_diluted": None}
+    pack = {"quarters": [row], "years": []}
+    body = "\n".join(f"## {s}\nText." for s in SECTIONS)
+    good = {"status": "done", "warnings": [],
+            "report_md": body + "\n## Data gaps\n- Diluted EPS: not reported in any."}
+    assert judge(good, pack)["passed"]
+    assert judge({**good, "report_md": body + "\n## Data gaps\n- None."}, pack)["gaps_not_stated"] == ["Diluted EPS"]
+    wrong = {**good, "warnings": [{"kind": "unmatched_numbers", "detail": ["$9 billion"]}]}
+    assert not judge(wrong, pack)["checks"]["numbers_match"]

@@ -2,7 +2,7 @@ COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 AIRFLOW := $(COMPOSE) exec -T airflow
 PY := .venv/bin/python
 
-.PHONY: release aws-up aws-down stream-session web test-web up up-core down build init backfill stream-start stream-stop dbt-build test test-int lint smoke fixtures browse \
+.PHONY: release aws-up aws-down aws-shell stream-session web test-web up up-core down build init backfill stream-start stream-stop dbt-build test test-int lint smoke fixtures browse \
 	dashboard fault fault-cleanup triage ask eval perf pii
 JAVA_HOME ?= /opt/homebrew/opt/openjdk@17
 
@@ -112,6 +112,9 @@ aws-up:  ## start the server (about 2 minutes until the site answers)
 
 aws-down:
 	aws ec2 stop-instances --region ap-southeast-1 --instance-ids $(AWS_ID) --query 'StoppingInstances[].CurrentState.Name' --output text
+
+aws-shell:  ## a shell on the server; needs AWS's session-manager-plugin, there is no SSH
+	aws ssm start-session --region ap-southeast-1 --target $(AWS_ID)
 
 stream-session:  ## make stream-session MINUTES=90 (on the server; agents pause meanwhile)
 	aws ssm send-command --region ap-southeast-1 --instance-ids $(AWS_ID) --document-name AWS-RunShellScript --query Command.CommandId --output text \
