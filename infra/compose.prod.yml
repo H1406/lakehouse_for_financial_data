@@ -140,7 +140,7 @@ services:
       - ./grafana/contact-points.prod.yaml:/etc/grafana/provisioning/alerting/contact-points.yaml:ro
       - grafana-data:/var/lib/grafana
     networks: [data]
-    mem_limit: 400m
+    mem_limit: 700m
 
   # --- stream session only (scripts/stream_session.sh): no restart policy, so a reboot never starts them ---
   redpanda:
