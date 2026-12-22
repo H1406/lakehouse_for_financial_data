@@ -16,7 +16,7 @@ from agents.core.db import connect
 
 ALLOWED_TABLES = {
     "dim_company", "fct_rolling_volatility", "fct_drawdown", "fct_correlation_60d", "fct_fundamentals_asof",
-    "fct_intraday_volatility", "mart_fact_sheet_inputs",
+    "fct_intraday_volatility", "mart_fact_sheet_inputs", "fct_prices_daily", "mart_company_coverage",
 }
 MAX_ROWS = 100
 FORBIDDEN_NODES = (exp.Insert, exp.Update, exp.Delete, exp.Merge, exp.Create, exp.Drop, exp.Alter, exp.Command,

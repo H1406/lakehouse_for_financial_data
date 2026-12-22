@@ -58,6 +58,8 @@ Measured over {{ r.trading_days or 0 }} trading days up to {{ r.period_end }}.
 """)
 
 NA = "not reported"
+CITATION = re.compile(r"\[([A-Z]{1,5}-\d{4}-(?:Q[1-3]|FY))\]")
+DOC_ID = re.compile(r"\b([A-Z]{1,5}-\d{4}-(?:Q[1-3]|FY))\b")
 
 
 def money(v) -> str:

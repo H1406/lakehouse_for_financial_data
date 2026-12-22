@@ -6,7 +6,6 @@ After the run, every cited id is checked against the ids the tools actually retu
 
 import argparse
 import json
-import re
 from datetime import date
 
 from agents.core.llm import DeepSeekClient
@@ -14,10 +13,8 @@ from agents.core.loop import Guardrails, run_agent
 from agents.core.tools import Tool, params
 from agents.core.trace import RunLog
 from agents.qa.sql_guard import describe_tables, run_sql
+from agents.retrieval.documents import CITATION, DOC_ID
 from agents.retrieval.search import Embedder, hybrid_search
-
-CITATION = re.compile(r"\[([A-Z]{1,5}-\d{4}-(?:Q[1-3]|FY))\]")
-DOC_ID = re.compile(r"\b([A-Z]{1,5}-\d{4}-(?:Q[1-3]|FY))\b")
 
 SYSTEM = """You are a financial data analyst for a market-volatility lakehouse. Today is {today}.
 Answer ONLY from tool results; never use outside knowledge for numbers.
@@ -26,8 +23,8 @@ Data you can reach:
 - Fact sheets (search_fact_sheets): one per ticker x fiscal period, id like NVDA-2027-Q2. Fiscal years can
   differ from calendar years (e.g. NVDA FY2027 Q2 ended 2026-07-26), so check the period end date.
   Periods are Q1, Q2, Q3 and FY (XBRL has no separate Q4).
-- marts tables (list_tables, then run_sql): daily volatility, drawdown, correlation, point-in-time fundamentals,
-  1-minute intraday volatility. run_sql runs ONE read-only SELECT on marts, max 100 rows.
+- marts tables (list_tables, then run_sql): daily candles, volatility, drawdown, correlation, point-in-time
+  fundamentals, 1-minute intraday volatility. run_sql runs ONE read-only SELECT on marts, max 100 rows.
 Universe: AAPL MSFT NVDA AMZN GOOGL META JPM V XOM JNJ WMT KO (equities), BTCUSDT ETHUSDT SOLUSDT (crypto).
 
 Rules:
@@ -61,10 +58,11 @@ def tools(embedder: Embedder) -> list[Tool]:
     ]
 
 
-def ask(question: str, *, llm=None, embedder: Embedder | None = None, guard: Guardrails | None = None,
-        log: bool = True) -> dict:
-    trace = RunLog("qa", enabled=log)
-    result = run_agent(system=SYSTEM.format(today=date.today().isoformat()), user=question,
+def ask(question: str, *, ticker: str | None = None, run_id: str | None = None, llm=None,
+        embedder: Embedder | None = None, guard: Guardrails | None = None, log: bool = True) -> dict:
+    trace = RunLog("qa", run_id=run_id, enabled=log)
+    result = run_agent(system=SYSTEM.format(today=date.today().isoformat()),
+                       user=f"The user is looking at {ticker}.\n{question}" if ticker else question,
                        tools=tools(embedder or Embedder()), llm=llm or DeepSeekClient(),
                        guard=guard or Guardrails(max_steps=8, max_tool_calls=10), trace=trace)
     cited = sorted(set(CITATION.findall(result.answer)))

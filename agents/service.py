@@ -3,10 +3,12 @@
     POST /fact-sheets/refresh   render fact sheets + runbooks, re-embed changed docs   (called by the fact_sheets DAG)
     POST /grafana-webhook       Grafana alert -> ops.incident (optionally auto-triage)  (Grafana contact point)
     POST /triage   {"incident_id": 7}
-    POST /ask      {"question": "..."}
+    POST /ask      {"question": "...", "ticker"?: "NVDA", "run_id"?: "..."}
+    POST /analyze  {"ticker": "NVDA", "focus": "overview", "question"?: "...", "run_id": "..."}  (the web app)
     GET  /health
 
-Laptop tool: no auth, so docker-compose publishes the port on 127.0.0.1 only.
+No auth: only the web app, Airflow and Grafana reach it, over the Docker network. It never returns raw error text;
+the details are in this service's log.
 """
 
 import json
@@ -15,9 +17,11 @@ import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from agents.analysis.agent import analyze
 from agents.qa.agent import ask
 from agents.retrieval.search import Embedder, refresh_index
 from agents.triage.agent import triage
+from lakehouse.config import settings
 from lakehouse.ops import connect
 
 logging.basicConfig(level=logging.INFO, format='{"ts":"%(asctime)s","level":"%(levelname)s","msg":"%(message)s"}')
@@ -62,7 +66,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:  # noqa: N802
-        self._send(200, {"ok": True}) if self.path == "/health" else self._send(404, {"error": "not found"})
+        if self.path != "/health":
+            return self._send(404, {"error": "not found"})
+        self._send(200, {"ok": True, "llm": bool(settings().deepseek_api_key.get_secret_value())})
 
     def do_POST(self) -> None:  # noqa: N802
         try:
@@ -78,12 +84,17 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/triage":
                 self._send(200, triage(int(body["incident_id"]), embedder=EMBEDDER))
             elif self.path == "/ask":
-                self._send(200, ask(str(body["question"]), embedder=EMBEDDER))
+                self._send(200, ask(str(body["question"]), ticker=body.get("ticker"), run_id=body.get("run_id"),
+                                    embedder=EMBEDDER))
+            elif self.path == "/analyze":
+                log.info("analyze %s run_id=%s", body["ticker"], body.get("run_id"))
+                self._send(200, analyze(body["ticker"], body["focus"], body.get("question"), run_id=body.get("run_id"),
+                                        embedder=EMBEDDER))
             else:
                 self._send(404, {"error": "not found"})
         except Exception as exc:  # noqa: BLE001
             log.exception("request failed")
-            self._send(500, {"error": f"{type(exc).__name__}: {str(exc)[:500]}"})
+            self._send(500, {"error": type(exc).__name__})
 
 
 if __name__ == "__main__":
