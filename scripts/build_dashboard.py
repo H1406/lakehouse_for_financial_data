@@ -15,6 +15,7 @@ RUNBOOKS = "https://github.com/H1406/lakehouse_for_financial_data/blob/main/runb
 # deepseek-flash at peak price without cache hits, the same upper bound as web/analyses.py (USD per 1M tokens).
 LLM_USD = ("coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 "
            "+ (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6")
+HAS_USAGE = """payload @? '$.usage.prompt_tokens ? (@.type() == "number")'"""  # older rows hold '***' here
 LATEST_DAY = "(select max(trade_date) from marts.fct_rolling_volatility)"
 
 
@@ -96,7 +97,8 @@ def dashboard() -> dict:
               "group by 1 order by 1", 12, 57, time_from="7d"),
         panel(15, "LLM spend per day and agent (USD, upper bound)", "timeseries",
               f"select date_trunc('day', created_at, 'UTC') as time, agent as metric, {LLM_USD} as usd "
-              "from agent.run_log where event = 'final' and $__timeFilter(created_at) group by 1, 2 order by 1",
+              f"from agent.run_log where event = 'final' and {HAS_USAGE} and $__timeFilter(created_at) "
+              "group by 1, 2 order by 1",
               0, 65, unit="currencyUSD", time_from="30d"),
         panel(16, "Agent reports: status, warnings, cost", "table",
               "select created_at, ticker, focus, status, warnings, seconds, tokens_in + tokens_out as tokens, "
@@ -176,7 +178,7 @@ def alert_rules() -> dict:
              "gt", 0.05, "high", "host_down", "More than 5 % of web requests failed in the last 10 minutes",
              wait="10m"),
         rule("llm_budget", "LLM budget", f"select {LLM_USD} as usd from agent.run_log where event = 'final' "
-             "and created_at >= date_trunc('day', now(), 'UTC')",
+             f"and {HAS_USAGE} and created_at >= date_trunc('day', now(), 'UTC')",
              "gt", 0.8, "high", "llm_budget", "LLM spend today is above 80 % of the $1 daily cap"),
         rule("reports_failing", "Agent reports failing",
              "select count(*) as failed from (select status from app.analyses where finished_at is not null "

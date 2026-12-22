@@ -24,7 +24,8 @@ def scrub_tree(value: object, key: str = "") -> object:
     masks quoted strings), which made logged tool results unreadable: no doc_id survived. Values under a
     secret-looking key are masked whole, which is what the key=value rule did on the flat text.
     """
-    if key and _SECRET_KEY.search(key) and value not in (None, ""):
+    # Numbers are never secrets, but `prompt_tokens` matches "token": masking it would blind the LLM spend cap.
+    if key and _SECRET_KEY.search(key) and value not in (None, "") and not isinstance(value, int | float):
         return "***"
     if isinstance(value, str):
         return scrub(value, max_len=MAX_STRING)

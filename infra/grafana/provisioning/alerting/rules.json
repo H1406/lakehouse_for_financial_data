@@ -424,7 +424,7 @@
          "type": "grafana-postgresql-datasource",
          "uid": "warehouse"
         },
-        "rawSql": "select coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 + (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6 as usd from agent.run_log where event = 'final' and created_at >= date_trunc('day', now(), 'UTC')",
+        "rawSql": "select coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 + (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6 as usd from agent.run_log where event = 'final' and payload @? '$.usage.prompt_tokens ? (@.type() == \"number\")' and created_at >= date_trunc('day', now(), 'UTC')",
         "format": "table",
         "rawQuery": true,
         "editorMode": "code"

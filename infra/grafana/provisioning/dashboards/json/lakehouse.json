@@ -524,7 +524,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "warehouse"
      },
-     "rawSql": "select date_trunc('day', created_at, 'UTC') as time, agent as metric, coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 + (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6 as usd from agent.run_log where event = 'final' and $__timeFilter(created_at) group by 1, 2 order by 1",
+     "rawSql": "select date_trunc('day', created_at, 'UTC') as time, agent as metric, coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 + (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6 as usd from agent.run_log where event = 'final' and payload @? '$.usage.prompt_tokens ? (@.type() == \"number\")' and $__timeFilter(created_at) group by 1, 2 order by 1",
      "format": "time_series",
      "rawQuery": true,
      "editorMode": "code"

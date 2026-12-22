@@ -45,7 +45,8 @@ def usage_today() -> dict:
                (select count(*) from app.ask_log where created_at >= date_trunc('day', now(), 'UTC')) as questions,
                coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::bigint), 0)::bigint as tokens_in,
                coalesce(sum((payload -> 'usage' ->> 'completion_tokens')::bigint), 0)::bigint as tokens_out
-        from agent.run_log where event = 'final' and created_at >= date_trunc('day', now(), 'UTC')""")
+        from agent.run_log where event = 'final' and created_at >= date_trunc('day', now(), 'UTC')
+          and payload @? '$.usage.prompt_tokens ? (@.type() == "number")'  -- older rows hold '***' here""")
     return {**r, "usd": round(cost(r["tokens_in"], r["tokens_out"]), 4), "max_reports": MAX_REPORTS,
             "max_questions": MAX_QUESTIONS, "max_usd": MAX_USD}
 
