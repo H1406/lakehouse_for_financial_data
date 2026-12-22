@@ -29,7 +29,7 @@ def judge(report: dict, pack: dict) -> dict:
 
 
 def evaluate() -> dict:
-    tickers = [r["ticker"] for r in query("select ticker from marts.mart_company_coverage order by ticker")]
+    tickers = [r["ticker"] for r in query("agent_ro", "select ticker from marts.mart_company_coverage order by ticker")]
     emb = Embedder()
 
     def one(ticker: str) -> dict:
