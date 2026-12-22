@@ -59,4 +59,4 @@ Everything is in one AWS account. Before the free plan ends, copy one dump off A
 `make stream-session MINUTES=90` stops the agents (8 GB does not hold both), streams, then puts everything back. US market hours are 21:30–04:00 Vietnam time in winter; outside them only crypto moves. The 23:30 stop also ends a session.
 
 ## Remove everything
-Copy the newest dump off AWS first: **`destroy` deletes the database without a final snapshot**. Then `terraform -chdir=infra/aws destroy`. It stops at the lake bucket while that still holds files, and at ECR repositories with images: empty those on purpose.
+Copy the newest dump off AWS first: **`destroy` deletes the database without a final snapshot**. Then `terraform -chdir=infra/aws destroy`. It stops at the lake bucket while that still holds files: empty it on purpose.
