@@ -2,9 +2,8 @@
 
 from datetime import datetime
 
-from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import dag, task
-from common import DEFAULT_ARGS, RUN_DATE, SILVER_FACTS, run_date, spark_submit
+from common import DEFAULT_ARGS, RUN_DATE, SILVER_FACTS, run_date, spark_task
 
 from lakehouse import universe
 from lakehouse.ingestion import tasks as ing
@@ -39,11 +38,8 @@ def sec_facts_weekly():
         ing.reconcile_edgar_source_bronze(fetched=fetched, logical_date=run_date(dag_run), run_id=run_id,
                                           source=SOURCE)
 
-    to_silver = BashOperator(
-        task_id="spark_bronze_to_silver_facts",
-        bash_command=spark_submit("bronze_to_silver_facts",
-                                  "--logical-date " + RUN_DATE + " --run-id '{{ run_id }}' --source " + SOURCE),
-    )
+    to_silver = spark_task("spark_bronze_to_silver_facts", "bronze_to_silver_facts",
+                           "--logical-date " + RUN_DATE + " --run-id '{{ run_id }}' --source " + SOURCE)
 
     @task(outlets=[SILVER_FACTS])
     def copy_silver_to_pg(dag_run=None, run_id=None) -> dict:

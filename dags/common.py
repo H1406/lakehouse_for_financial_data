@@ -3,6 +3,7 @@
 import os
 from datetime import date, timedelta
 
+from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import Asset
 
 from lakehouse.ops import on_failure_callback
@@ -21,9 +22,16 @@ SILVER_CRYPTO = Asset("silver_crypto")
 MARTS = Asset("marts")
 
 
-def spark_submit(job: str, args: str) -> str:
-    """Batch Spark jobs run with spark-submit inside the Airflow container (local mode)."""
-    return f"spark-submit --master 'local[*]' --driver-memory 2g /opt/lakehouse/spark_jobs/{job}.py {args}"
+def spark_task(task_id: str, job: str, args: str = "") -> BashOperator:
+    """Batch Spark jobs run with spark-submit inside the Airflow container (local mode).
+
+    Pool `spark` has one slot (created by `make init` / deploy.sh): two JVMs do not fit in memory. The timeout
+    frees the slot if a job hangs; time spent waiting for the slot does not count.
+    """
+    return BashOperator(
+        task_id=task_id, pool="spark", execution_timeout=timedelta(minutes=30),
+        bash_command=f"spark-submit --master 'local[*]' --driver-memory {os.getenv('SPARK_DRIVER_MEMORY', '2g')} "
+                     f"/opt/lakehouse/spark_jobs/{job}.py {args}")
 
 
 # Airflow 3: runs created by `airflow dags trigger` / the UI have NO logical date (ds is None); scheduled runs do.

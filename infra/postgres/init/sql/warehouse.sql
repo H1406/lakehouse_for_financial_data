@@ -6,11 +6,16 @@ create extension if not exists vector;
 -- Roles ------------------------------------------------------------------
 select format('create role %I login password %L', r.name, r.pw)
 from (values ('etl_writer', :'etl_writer_pw'), ('dbt', :'dbt_pw'), ('grafana_ro', :'grafana_ro_pw'),
-             ('agent_ro', :'agent_ro_pw'), ('agent_rw', :'agent_rw_pw'), ('pii_admin', :'pii_admin_pw')) as r(name, pw)
+             ('agent_ro', :'agent_ro_pw'), ('agent_rw', :'agent_rw_pw'), ('pii_admin', :'pii_admin_pw'),
+             ('app_rw', :'app_rw_pw')) as r(name, pw)
 where not exists (select 1 from pg_roles where rolname = r.name)
 \gexec
 
+-- RDS: the admin is not a superuser; membership lets it create the schemas and `set role` below.
+grant etl_writer, dbt, agent_rw, pii_admin, app_rw to current_user with set true, inherit true;
+
 -- Schemas ----------------------------------------------------------------
+create schema if not exists app authorization app_rw;
 create schema if not exists ops authorization etl_writer;
 create schema if not exists lake_silver authorization etl_writer;
 create schema if not exists staging authorization dbt;
@@ -190,7 +195,7 @@ create table if not exists lake_silver.crypto_bars_1m (
 
 reset role;
 
--- One-time migration Tiingo -> yfinance (yfinance has no adjusted open/high/low/volume), run as superuser
+-- One-time migration Tiingo -> yfinance (yfinance has no adjusted open/high/low/volume), run as the admin
 -- because it touches a dbt-owned view. Runs only while the
 -- old column exists. The dbt view selecting those columns is dropped explicitly (not CASCADE); dbt recreates it.
 do $$
@@ -293,3 +298,92 @@ revoke all on schema pii from public;
 grant usage on schema marts to pii_admin;
 alter default privileges for role dbt in schema marts grant select on tables to pii_admin;
 grant select on all tables in schema marts to pii_admin;
+
+-- app: the web app's own tables (login, saved analyses) -------------------------------------------------
+set role app_rw;
+
+create table if not exists app.users (
+    id                   bigserial primary key,
+    username             text not null unique,
+    password_hash        text not null,             -- Argon2id
+    must_change_password boolean not null default true,
+    created_at           timestamptz not null default now(),
+    password_changed_at  timestamptz
+);
+
+create table if not exists app.sessions (
+    token_hash   text primary key,                  -- SHA-256 of the cookie; the token itself is never stored
+    user_id      bigint not null references app.users (id) on delete cascade,
+    created_at   timestamptz not null default now(),
+    last_seen_at timestamptz not null default now(),
+    expires_at   timestamptz not null
+);
+
+create table if not exists app.login_attempts (
+    id           bigserial primary key,
+    username     text not null,
+    ip           text not null,
+    ok           boolean not null,
+    attempted_at timestamptz not null default now()
+);
+create index if not exists login_attempts_recent on app.login_attempts (attempted_at desc);
+
+create table if not exists app.analyses (
+    id          bigserial primary key,
+    ticker      text not null,
+    focus       text not null,
+    question    text,
+    status      text not null check (status in ('queued', 'running', 'done', 'incomplete', 'failed')),
+    run_id      text not null unique,               -- agent.run_log key: the page reads its progress there
+    data_key    text not null,                      -- latest filing | last price date: "same data" for reuse
+    report_md   text,
+    warnings    jsonb not null default '[]',
+    tokens_in   integer,
+    tokens_out  integer,
+    cost_usd    double precision,
+    seconds     double precision,
+    feedback    smallint check (feedback in (-1, 1)),
+    created_at  timestamptz not null default now(),
+    finished_at timestamptz
+);
+create index if not exists analyses_ticker on app.analyses (ticker, created_at desc);
+
+create table if not exists app.ask_log (
+    id         bigserial primary key,
+    ticker     text,
+    question   text not null,
+    answer     text,
+    run_id     text,
+    status     text not null check (status in ('done', 'incomplete', 'failed')),
+    tokens_in  integer,
+    tokens_out integer,
+    cost_usd   double precision,
+    seconds    double precision,
+    feedback   smallint check (feedback in (-1, 1)),
+    created_at timestamptz not null default now()
+);
+
+-- One row per API request, for the error-rate and p95 panels.
+create table if not exists app.request_log (
+    at         timestamptz not null default now(),
+    request_id text not null,
+    method     text not null,
+    route      text not null,
+    status     integer not null,
+    ms         double precision not null
+);
+create index if not exists request_log_at on app.request_log (at desc);
+
+reset role;
+
+grant usage on schema marts, ops, agent to app_rw;
+grant select on all tables in schema marts, ops to app_rw;
+grant select on agent.documents, agent.run_log to app_rw;
+-- dbt drops and recreates its tables on every build: without the default privilege the app loses access.
+alter default privileges for role dbt in schema marts grant select on tables to app_rw;
+alter default privileges for role etl_writer in schema ops grant select on tables to app_rw;
+
+-- Grafana: usage, cost and failed logins, never password or session hashes.
+grant usage on schema app, agent to grafana_ro;
+grant select on app.login_attempts, app.analyses, app.ask_log, app.request_log to grafana_ro;
+grant select on agent.run_log to grafana_ro;

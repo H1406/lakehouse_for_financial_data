@@ -1,10 +1,11 @@
 """Yahoo Finance (yfinance) EOD prices: daily DAG and manual backfill. Source -> Bronze -> Silver -> Postgres."""
 
+import os
 from datetime import date, datetime
 
-from airflow.providers.standard.operators.bash import BashOperator
+import requests
 from airflow.sdk import Param, dag, task
-from common import DEFAULT_ARGS, RUN_DATE, SILVER_PRICES, run_date, spark_submit
+from common import DEFAULT_ARGS, RUN_DATE, SILVER_PRICES, run_date, spark_task
 
 from lakehouse import universe
 from lakehouse.ingestion import tasks as ing
@@ -40,18 +41,21 @@ def build(dag_id: str, source: str, schedule: str | None, params: dict) -> None:
                                                source=source)
 
         # Bronze -> Silver reconciliation runs inside the Spark job (saves a second JVM start).
-        to_silver = BashOperator(
-            task_id="spark_bronze_to_silver_prices",
-            bash_command=spark_submit("bronze_to_silver_prices",
-                                      "--logical-date " + RUN_DATE + " --run-id '{{ run_id }}' --source " + source),
-        )
+        to_silver = spark_task("spark_bronze_to_silver_prices", "bronze_to_silver_prices",
+                               "--logical-date " + RUN_DATE + " --run-id '{{ run_id }}' --source " + source)
 
         @task(outlets=[SILVER_PRICES])
         def copy_silver_to_pg(dag_run=None, run_id=None) -> dict:
             return copy_table(table="prices_eod", run_id=run_id, logical_date=run_date(dag_run))
 
+        @task(retries=2)
+        def ping_dead_man() -> None:
+            """An outside checker alerts when this ping does NOT arrive: it also covers a dead server or scheduler."""
+            if url := os.getenv("DAILY_LOAD_PING_URL"):
+                requests.get(url, timeout=10).raise_for_status()
+
         landed = validate_and_land_bronze(extract_prices.expand(ticker=tickers()))
-        reconcile_source_bronze(landed) >> to_silver >> copy_silver_to_pg()
+        reconcile_source_bronze(landed) >> to_silver >> copy_silver_to_pg() >> ping_dead_man()
 
     prices()
 

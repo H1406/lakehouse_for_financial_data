@@ -42,7 +42,8 @@ PG_FIXED = {  # Postgres tables outside dbt's graph that appear on the map, by l
 
 # Kept equal to agents/qa/sql_guard.py ALLOWED_TABLES (a unit test checks it).
 QA_SQL_TABLES = ("dim_company", "fct_rolling_volatility", "fct_drawdown", "fct_correlation_60d",
-                 "fct_fundamentals_asof", "fct_intraday_volatility", "mart_fact_sheet_inputs")
+                 "fct_fundamentals_asof", "fct_intraday_volatility", "mart_fact_sheet_inputs",
+                 "fct_prices_daily", "mart_company_coverage")
 GRAFANA_TABLES = ("marts.fct_rolling_volatility", "marts.fct_drawdown", "marts.fct_correlation_60d",
                   "marts.fct_intraday_volatility", "ops.pipeline_run", "ops.reconciliation", "ops.stream_metrics",
                   "ops.dbt_result")

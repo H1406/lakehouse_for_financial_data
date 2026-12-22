@@ -45,7 +45,7 @@ UI_DIR = Path(__file__).resolve().parent / "data_browser_ui"
 UI_FILES = {"index.html", "app.js", "app.css"}
 MANIFEST = Path(os.getenv("DBT_MANIFEST", REPO / "dbt" / "target" / "manifest.json"))
 DATA_DIR = Path(settings().data_dir).resolve()
-BUCKET = "lake"
+BUCKET = settings().lake_bucket
 PG_SCHEMAS = ("ops", "lake_silver", "staging", "intermediate", "marts", "agent")
 CELL_MAX = 400
 FLOW_TTL_S = 15
@@ -101,6 +101,8 @@ def filesystem(root: str) -> tuple[fs.FileSystem, str]:
     if root != "s3":
         raise NotFound(f"unknown root {root!r}")
     s = settings()
+    if not s.s3_endpoint:  # AWS: real S3 with the instance role
+        return fs.S3FileSystem(region=s.s3_region), BUCKET
     return fs.S3FileSystem(endpoint_override=s.s3_endpoint, access_key=s.s3_access_key,
                            secret_key=s.s3_secret_key.get_secret_value(), region=s.s3_region), BUCKET
 

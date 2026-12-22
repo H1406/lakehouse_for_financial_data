@@ -1,6 +1,7 @@
 """dbt: source freshness -> build -> publish results to ops. Triggered by Silver assets, plus hourly
 for crypto bars."""
 
+import os
 from datetime import datetime
 
 from airflow.providers.standard.operators.bash import BashOperator
@@ -12,6 +13,8 @@ from common import DEFAULT_ARGS, MARTS, SILVER_FACTS, SILVER_PRICES
 from lakehouse.dbt_results import publish_run_results
 
 DBT = "cd /opt/lakehouse/dbt && dbt"
+# AWS runs the stream only in sessions, so old crypto bars are normal there: it sets "--exclude source:lake_silver...".
+FRESHNESS_ARGS = os.getenv("DBT_FRESHNESS_ARGS", "")
 
 
 @dag(
@@ -21,7 +24,8 @@ DBT = "cd /opt/lakehouse/dbt && dbt"
     tags=["dbt", "gold"],
 )
 def dbt_build():
-    freshness = BashOperator(task_id="dbt_source_freshness", bash_command=f"{DBT} source freshness", retries=0)
+    freshness = BashOperator(task_id="dbt_source_freshness", retries=0,
+                             bash_command=f"{DBT} source freshness {FRESHNESS_ARGS}")
     build = BashOperator(task_id="dbt_build", bash_command=f"{DBT} build", retries=1, outlets=[MARTS])
 
     @task(trigger_rule="all_done")  # publish results even when the build failed
