@@ -151,3 +151,8 @@ The first eval scored 3/4 and exposed two gaps. Both were missing *evidence*, no
 - **SMA and other averages are calculated over the full history before the range is cut.** Otherwise SMA 200 would be empty or wrong at the left edge.
 - **Shortcut: reports run in one worker thread in the web process**, with a queue of 3. A restart marks unfinished ones as failed. Move to a real queue when there is more than one user.
 - **EPS is shown as filed.** XBRL facts are not restated for later splits, so NVDA before June 2024 is on the old share base. The page says so. Adjusting it ourselves would show a number no filing contains.
+
+## Found on the first AWS run (2026-12-22)
+
+- **`fct_rolling_volatility` starts at the earliest missing row, not always 90 days back.** On an empty warehouse the daily load ran before the backfill, so the table existed with 6 days and the lookback never reached the 5 years that arrived later: 768 rows instead of about 15,000, and every dbt test still passed. A manual `--full-refresh` would also repair it, but someone has to notice first. `assert_rolling_volatility_complete` now fails in that case.
+- **Secrets are trimmed before they go to Parameter Store.** `.env` had a space after `=`. Docker Compose strips it on the laptop; SEC and DeepSeek refused the header on AWS.
