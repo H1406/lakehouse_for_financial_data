@@ -13,3 +13,9 @@ spark-warehouse/
 metastore_db/
 dbt/.user.yml
 incidents/
+
+# Terraform
+.terraform/
+*.tfstate*
+*.tfvars
+.DS_Store
