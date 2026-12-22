@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-11-26 (session 4: live-LLM evaluation). An item is ticked only when its PLAN.md §13 acceptance criterion was
+Last updated: 2026-12-22 (session 5: AWS deployment, web app, analysis agent; see the end). An item is ticked only when its PLAN.md §13 acceptance criterion was
 demonstrated against the running stack. "Built" means the code exists, is unit-tested where possible, and is
 waiting on something named in the note.
 
@@ -100,3 +100,49 @@ waiting on something named in the note.
   Fixed (limit 400 + a test); the stored message for #64 keeps the old cut.
 - Merge-on-read for `silver.financial_facts` + rewriting position deletes in maintenance (PERFORMANCE.md).
 - Fresh-clone timing test (`make build up init backfill` < 10 min): not run; it needs the running stack stopped.
+
+## Session 5 (2026-12-22): SPEC.md, AWS and the web app
+
+Live at `https://<public ip>` (`terraform output public_ip`). Ticked = shown on the running system, with the evidence.
+
+**M0 Risky parts**
+- [x] Yahoo, Binance and EDGAR all answer from the Singapore server (HTTP 200 each). No switch to Tiingo.
+- [x] Credits: $141.19, valid until 2027-03-29. Root has MFA; budget `lakehouse-credits` exists.
+- [ ] Admin IAM user: still logged in as root. **Owner's step.**
+
+**M1 Infrastructure**
+- [x] Terraform applied (82 resources). SSM works, no SSH. RDS port closed from the laptop; only 80 and 443 answer on the public IP.
+- [x] No AWS key on the server: Airflow reads S3 through the instance role; the web container is blocked from the metadata address.
+- [ ] `destroy` then `apply` gives the same system: not tried.
+
+**M2 Batch on AWS**
+- [x] Backfill: 15,048 prices (5 years x 12) and 152,559 facts; every reconciliation row `ok`.
+- [x] `prices_eod_daily` run twice for 2026-12-21: 15,048 -> 15,048, and `max(_updated_at)` unchanged.
+- [x] The laptop still works: 74 unit, 31 web, 10 integration tests.
+- [x] Memory, measured (sampled `docker stats`): idle 2.6 GB used; Airflow peaks at 2.5 GB with a Spark job; stream session 4.3 GB used of 7.8.
+- [ ] Why the Spark dedup runs hung on the laptop: not reproduced. The overlap and the missing time limit are gone.
+
+**M3 Deploys**
+- [x] Commit to live: 1 min 53 s from the laptop with cached layers; about 15 s without an answer from the site.
+- [x] Rollback drill with a web app that could not start: previous release back by itself, 186 s of outage, 120 s of it waiting. The wait is now 60 s (not measured again).
+- [ ] The same from GitHub Actions: the workflow exists, nothing has been pushed. **Needs the `prod` environment and `AWS_CI_ROLE`.**
+
+**M4 Web app**
+- [x] HTTPS with a Let's Encrypt certificate for the IP. Without a session, `/`, `/airflow`, `/grafana` and `/browser` redirect to the login and the API answers 401.
+- [x] Data functions on RDS: daily chart 60 ms median, 184 ms max; everything else under 25 ms. Last 5 NVDA closes match the mart.
+- [x] Whole flow in a headless browser on the laptop, also at phone width.
+- [ ] The same flow, logged in, on the public address: not done. **Owner's first login.**
+
+**M5 Analysis agent**
+- [x] 12-company quality test on AWS: 12 of 12; median 13.8 s, max 30.9 s (`docs/eval/analysis_eval.json`).
+- [ ] Read 4 reports against the filings. **Owner's step.**
+
+**M6 Monitoring**
+- [x] 8 CloudWatch alarms, 10 Grafana rules healthy. `container-loop` fired during the drill; Grafana published high alerts to SNS.
+- [x] First `pg_dump` in S3: warehouse 19 MB, Iceberg catalog 5 KB. Restore: not practised.
+- [ ] Alerts reach a person: the SNS topic has no subscriber yet. **Needs an e-mail address.**
+- [ ] Langfuse, uptime check, dead-man ping: need accounts.
+
+**Stream session** (20 min, US market open): 18,732 one-minute bars covering 5 trading days for 12 stocks, 0 parse errors; intraday charts have data.
+
+**M7 game days and M8 live run** need calendar time and are not started.

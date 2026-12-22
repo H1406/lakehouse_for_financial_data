@@ -21,3 +21,4 @@ DeepSeek is prepaid and separate: about $0.005 a report, at most $1 a day by the
 
 | Week | AWS | DeepSeek | Note |
 |---|---:|---:|---|
+| 2026-12-22 | see AWS Billing | about $0.10 (estimate) | first day: build, 12-company test |
