@@ -111,3 +111,49 @@ models:
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments: {combination_of_columns: [subscriber_key, ticker]}
+
+  - name: fct_prices_daily
+    description: >
+      Daily candles for the web chart, one row per ticker and trading day. open/high/low/close are split-adjusted
+      (yfinance); adj_* also remove dividends, using the factor adj_close / close.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [ticker, trade_date]}
+      - dbt_utils.expression_is_true:
+          arguments: {expression: "low > 0 and high >= greatest(open, close, low) and low <= least(open, close)"}
+      - dbt_utils.equal_rowcount:
+          arguments: {compare_model: "source('lake_silver', 'prices_eod')"}
+    columns:
+      - name: ticker
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_company'), field: ticker}
+      - name: trade_date
+        tests: [not_null]
+      - name: adj_close
+        description: Split- and dividend-adjusted close.
+        tests: [not_null]
+
+  - name: fct_bars_1m
+    description: >
+      1-minute bars for equities (delayed feed) and crypto, one row per ticker and minute (UTC). Only minutes seen
+      by a stream session exist; gaps are never filled.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments: {combination_of_columns: [ticker, minute]}
+    columns:
+      - name: asset_class
+        tests:
+          - accepted_values:
+              arguments: {values: [equity, crypto]}
+
+  - name: mart_company_coverage
+    description: One row per company with financials; period counts, latest filing and figures not reported in XBRL.
+    columns:
+      - name: ticker
+        tests: [unique, not_null]
+      - name: latest_filed_date
+        tests: [not_null]
+      - name: missing_figures
+        description: Array of the 7 key figures that at least one period does not report.
