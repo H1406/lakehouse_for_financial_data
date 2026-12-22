@@ -3,13 +3,13 @@ datasources:
   - name: warehouse
     uid: warehouse
     type: grafana-postgresql-datasource
-    url: postgres:5432
+    url: ${PG_HOST}:5432
     user: grafana_ro          # read-only role: ops + marts only (no lake_silver, no pii)
     isDefault: true
     jsonData:
       database: warehouse
-      sslmode: disable
+      sslmode: ${PG_SSLMODE}   # require on RDS
       postgresVersion: 1600
       timeInterval: 1m
     secureJsonData:
-      password: $GRAFANA_RO_PASSWORD
+      password: ${GRAFANA_RO_PASSWORD}

@@ -27,3 +27,14 @@ RUN python -m venv /home/airflow/dbt-venv \
 ENV PATH="${PATH}:/home/airflow/dbt-venv/bin" \
     DBT_PROFILES_DIR=/opt/lakehouse/dbt
 WORKDIR /opt/lakehouse
+# The code is part of the image, so an image tag is a complete release. The laptop compose mounts over these paths.
+COPY --chown=airflow:0 src src
+COPY --chown=airflow:0 dags dags
+COPY --chown=airflow:0 spark_jobs spark_jobs
+COPY --chown=airflow:0 scripts scripts
+COPY --chown=airflow:0 dbt dbt
+COPY --chown=airflow:0 tests tests
+USER root
+RUN install -d -o airflow -g 0 data dbt/target dbt/logs /opt/airflow/logs && chown airflow:0 /opt/lakehouse
+USER airflow
+RUN cd dbt && DBT_PASSWORD=unused dbt deps

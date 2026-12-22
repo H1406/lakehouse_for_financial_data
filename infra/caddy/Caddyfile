@@ -1,0 +1,40 @@
+{
+	# Browsers send no server name for a bare IP address, so say which certificate to use.
+	default_sni {$PUBLIC_IP}
+}
+
+(admin_only) {
+	# One login for everything: the web app answers 204 for a logged-in admin, otherwise a redirect to /login.
+	forward_auth web:8000 {
+		uri /auth/check
+	}
+}
+
+https://{$PUBLIC_IP} {
+	tls {
+		issuer acme {
+			profile shortlived # Let's Encrypt issues certificates for IP addresses only as 6-day ones
+		}
+	}
+	encode zstd gzip
+
+	handle /airflow* {
+		import admin_only
+		reverse_proxy airflow:8080
+	}
+	handle /grafana* {
+		import admin_only
+		reverse_proxy grafana:3000
+	}
+	redir /browser /browser/
+	handle_path /browser/* {
+		import admin_only
+		reverse_proxy data-browser:8501
+	}
+	handle {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy web:8000
+	}
+}

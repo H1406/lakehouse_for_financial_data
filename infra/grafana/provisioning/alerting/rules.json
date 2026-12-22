@@ -148,7 +148,7 @@
          "type": "grafana-postgresql-datasource",
          "uid": "warehouse"
         },
-        "rawSql": "select coalesce(extract(epoch from now() - max(written_at)) / 60, 9999) as minutes from ops.stream_metrics where query_name = 'bronze_trades' and events > 0",
+        "rawSql": "select case when exists (select 1 from ops.watermark where source = 'stream' and entity = 'session_until' and watermark_value::timestamptz > now() and updated_at < now() - interval '10 minutes') then coalesce(extract(epoch from now() - max(written_at)) / 60, 9999) else 0 end as minutes from ops.stream_metrics where query_name = 'bronze_trades' and events > 0",
         "format": "table",
         "rawQuery": true,
         "editorMode": "code"
@@ -333,6 +333,226 @@
            "type": "gt",
            "params": [
             0.05
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "uid": "web_errors",
+     "title": "Web errors",
+     "condition": "C",
+     "for": "10m",
+     "noDataState": "OK",
+     "execErrState": "Error",
+     "labels": {
+      "severity": "high"
+     },
+     "annotations": {
+      "summary": "More than 5 % of web requests failed in the last 10 minutes",
+      "runbook_url": "https://github.com/H1406/lakehouse_for_financial_data/blob/main/runbooks/host_down.md"
+     },
+     "data": [
+      {
+       "refId": "A",
+       "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+       },
+       "datasourceUid": "warehouse",
+       "model": {
+        "refId": "A",
+        "datasource": {
+         "type": "grafana-postgresql-datasource",
+         "uid": "warehouse"
+        },
+        "rawSql": "select case when count(*) < 20 then 0 else avg((status >= 500)::int) end as rate from app.request_log where at > now() - interval '10 minutes'",
+        "format": "table",
+        "rawQuery": true,
+        "editorMode": "code"
+       }
+      },
+      {
+       "refId": "C",
+       "datasourceUid": "__expr__",
+       "model": {
+        "refId": "C",
+        "type": "threshold",
+        "expression": "A",
+        "conditions": [
+         {
+          "evaluator": {
+           "type": "gt",
+           "params": [
+            0.05
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "uid": "llm_budget",
+     "title": "LLM budget",
+     "condition": "C",
+     "for": "0m",
+     "noDataState": "OK",
+     "execErrState": "Error",
+     "labels": {
+      "severity": "high"
+     },
+     "annotations": {
+      "summary": "LLM spend today is above 80 % of the $1 daily cap",
+      "runbook_url": "https://github.com/H1406/lakehouse_for_financial_data/blob/main/runbooks/llm_budget.md"
+     },
+     "data": [
+      {
+       "refId": "A",
+       "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+       },
+       "datasourceUid": "warehouse",
+       "model": {
+        "refId": "A",
+        "datasource": {
+         "type": "grafana-postgresql-datasource",
+         "uid": "warehouse"
+        },
+        "rawSql": "select coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 + (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6 as usd from agent.run_log where event = 'final' and created_at >= date_trunc('day', now(), 'UTC')",
+        "format": "table",
+        "rawQuery": true,
+        "editorMode": "code"
+       }
+      },
+      {
+       "refId": "C",
+       "datasourceUid": "__expr__",
+       "model": {
+        "refId": "C",
+        "type": "threshold",
+        "expression": "A",
+        "conditions": [
+         {
+          "evaluator": {
+           "type": "gt",
+           "params": [
+            0.8
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "uid": "reports_failing",
+     "title": "Agent reports failing",
+     "condition": "C",
+     "for": "0m",
+     "noDataState": "OK",
+     "execErrState": "Error",
+     "labels": {
+      "severity": "high"
+     },
+     "annotations": {
+      "summary": "The last 3 agent reports failed",
+      "runbook_url": "https://github.com/H1406/lakehouse_for_financial_data/blob/main/runbooks/llm_budget.md"
+     },
+     "data": [
+      {
+       "refId": "A",
+       "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+       },
+       "datasourceUid": "warehouse",
+       "model": {
+        "refId": "A",
+        "datasource": {
+         "type": "grafana-postgresql-datasource",
+         "uid": "warehouse"
+        },
+        "rawSql": "select count(*) as failed from (select status from app.analyses where finished_at is not null order by id desc limit 3) t where status = 'failed'",
+        "format": "table",
+        "rawQuery": true,
+        "editorMode": "code"
+       }
+      },
+      {
+       "refId": "C",
+       "datasourceUid": "__expr__",
+       "model": {
+        "refId": "C",
+        "type": "threshold",
+        "expression": "A",
+        "conditions": [
+         {
+          "evaluator": {
+           "type": "gt",
+           "params": [
+            2
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "uid": "failed_logins",
+     "title": "Failed logins",
+     "condition": "C",
+     "for": "0m",
+     "noDataState": "OK",
+     "execErrState": "Error",
+     "labels": {
+      "severity": "high"
+     },
+     "annotations": {
+      "summary": "More than 20 failed web logins in an hour",
+      "runbook_url": "https://github.com/H1406/lakehouse_for_financial_data/blob/main/runbooks/host_down.md"
+     },
+     "data": [
+      {
+       "refId": "A",
+       "relativeTimeRange": {
+        "from": 600,
+        "to": 0
+       },
+       "datasourceUid": "warehouse",
+       "model": {
+        "refId": "A",
+        "datasource": {
+         "type": "grafana-postgresql-datasource",
+         "uid": "warehouse"
+        },
+        "rawSql": "select count(*) as failed from app.login_attempts where not ok and attempted_at > now() - interval '1 hour'",
+        "format": "table",
+        "rawQuery": true,
+        "editorMode": "code"
+       }
+      },
+      {
+       "refId": "C",
+       "datasourceUid": "__expr__",
+       "model": {
+        "refId": "C",
+        "type": "threshold",
+        "expression": "A",
+        "conditions": [
+         {
+          "evaluator": {
+           "type": "gt",
+           "params": [
+            20
            ]
           }
          }

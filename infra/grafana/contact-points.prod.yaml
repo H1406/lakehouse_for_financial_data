@@ -1,0 +1,30 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: agents-webhook
+    receivers:
+      - uid: agents-webhook
+        type: webhook
+        settings: {url: "http://agents:8090/grafana-webhook", httpMethod: POST}   # -> ops.incident + auto-triage
+  - orgId: 1
+    name: high-severity   # the incident AND a person: SNS mails even when the agents service is down
+    receivers:
+      - uid: high-webhook
+        type: webhook
+        settings: {url: "http://agents:8090/grafana-webhook", httpMethod: POST}
+      - uid: high-sns
+        type: sns
+        settings:
+          topic_arn: ${ALERTS_TOPIC_ARN}
+          sigv4: {region: ap-southeast-1}   # credentials come from the instance role
+          subject: 'Lakehouse: {{ .CommonLabels.alertname }}'
+policies:
+  - orgId: 1
+    receiver: agents-webhook
+    group_by: [alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+    routes:
+      - receiver: high-severity
+        object_matchers: [["severity", "=", "high"]]

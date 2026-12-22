@@ -14,6 +14,7 @@ x-app-env: &app-env
   S3_ACCESS_KEY: ${S3_ACCESS_KEY}
   S3_SECRET_KEY: ${S3_SECRET_KEY}
   S3_REGION: ${S3_REGION}
+  LAKE_BUCKET: ${LAKE_BUCKET:-lake}
   ICEBERG_REST_URI: http://iceberg-rest:8181
   PG_HOST: postgres
   ETL_WRITER_PASSWORD: ${ETL_WRITER_PASSWORD}
@@ -21,6 +22,7 @@ x-app-env: &app-env
   AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD}
   AGENT_RW_PASSWORD: ${AGENT_RW_PASSWORD}
   GRAFANA_RO_PASSWORD: ${GRAFANA_RO_PASSWORD}
+  APP_RW_PASSWORD: ${APP_RW_PASSWORD:-app_rw}
   PII_ADMIN_PASSWORD: ${PII_ADMIN_PASSWORD}
   PII_HMAC_SECRET: ${PII_HMAC_SECRET:-change-me-laptop-only}
   SEC_USER_AGENT: ${SEC_USER_AGENT:-}
@@ -50,7 +52,7 @@ services:
       CATALOG_URI: jdbc:postgresql://postgres:5432/iceberg_catalog
       CATALOG_JDBC_USER: iceberg
       CATALOG_JDBC_PASSWORD: ${ICEBERG_CATALOG_PASSWORD}
-      CATALOG_WAREHOUSE: s3://lake/warehouse
+      CATALOG_WAREHOUSE: s3://${LAKE_BUCKET:-lake}/warehouse
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
       CATALOG_S3_ENDPOINT: http://seaweedfs:8333
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
@@ -63,6 +65,8 @@ services:
     image: pgvector/pgvector:0.8.7-pg16
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:-airflow}
+      APP_RW_PASSWORD: ${APP_RW_PASSWORD:-app_rw}
       ICEBERG_CATALOG_PASSWORD: ${ICEBERG_CATALOG_PASSWORD}
       ETL_WRITER_PASSWORD: ${ETL_WRITER_PASSWORD}
       DBT_PASSWORD: ${DBT_PASSWORD}
@@ -70,7 +74,7 @@ services:
       AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD}
       AGENT_RW_PASSWORD: ${AGENT_RW_PASSWORD}
       PII_ADMIN_PASSWORD: ${PII_ADMIN_PASSWORD}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:15432:5432"]  # not 5432: a Postgres installed on the Mac would shadow it
     volumes:
       - pg-data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -87,7 +91,7 @@ services:
     environment:
       <<: *app-env
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-airflow}@postgres:5432/airflow
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/lakehouse/dags
       AIRFLOW__CORE__PARALLELISM: "8"
@@ -151,11 +155,26 @@ services:
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GRAFANA_RO_PASSWORD: ${GRAFANA_RO_PASSWORD}
+      PG_HOST: postgres
+      PG_SSLMODE: disable
       GF_USERS_DEFAULT_THEME: light
     ports: ["127.0.0.1:3000:3000"]
     volumes:
       - ../infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana-data:/var/lib/grafana
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  web:  # the web app; `make web` runs it from the working tree instead
+    profiles: [web]
+    build: {context: .., dockerfile: docker/web.Dockerfile}
+    image: lakehouse-web:local
+    environment:
+      PG_HOST: postgres
+      APP_RW_PASSWORD: ${APP_RW_PASSWORD:-app_rw}
+      WEB_ADMIN_USER: ${WEB_ADMIN_USER:-admin}
+      WEB_ADMIN_PASSWORD: ${WEB_ADMIN_PASSWORD:-}
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       postgres: {condition: service_healthy}
 

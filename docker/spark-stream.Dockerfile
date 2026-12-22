@@ -19,4 +19,6 @@ RUN pip install --no-cache-dir "psycopg[binary]==3.3.5" "pydantic-settings==2.15
 USER spark
 ENV PYTHONPATH=/opt/lakehouse/src:/opt/lakehouse
 WORKDIR /opt/lakehouse
+COPY src src
+COPY spark_jobs spark_jobs
 CMD ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--driver-memory", "1g", "spark_jobs/stream_market.py"]
