@@ -39,7 +39,7 @@ smoke() {
   retry 24 inside http://data-browser:8501/ || return 1
   local ip; ip=$(. "$ROOT/.env"; echo "$PUBLIC_IP")
   # Through caddy, as a visitor: the app answers, its database works, and Airflow is closed without a login.
-  retry 24 curl -fsSk -m 5 -o /dev/null "https://$ip/readyz" || return 1
+  retry 12 curl -fsSk -m 5 -o /dev/null "https://$ip/readyz" || return 1
   [ "$(curl -sk -m 5 -o /dev/null -w '%{http_code}' "https://$ip/airflow/")" = 303 ] || { echo "FAILED: /airflow is not protected"; return 1; }
 }
 
@@ -58,7 +58,7 @@ deploy() {
 write_env "$SHA"
 if ! deploy; then
   compose "$SHA" ps -a --format 'table {{.Service}}\t{{.Status}}' || true
-  compose "$SHA" logs --tail 15 --no-color 2>&1 | cut -c1-220 | tail -60 || true
+  for s in $(compose "$SHA" ps -a --services --status restarting --status exited); do compose "$SHA" logs --tail 25 --no-color "$s" 2>&1 | cut -c1-220; done || true
   [ -n "$PREV" ] || { echo "deploy of $SHA failed and there is no previous release"; exit 1; }
   echo "ROLLBACK: $SHA failed, starting $PREV again"
   FAILED=$SHA SHA=$PREV
