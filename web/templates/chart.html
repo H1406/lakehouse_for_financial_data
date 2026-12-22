@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ ticker }} · Voltaire{% endblock %}
+{% block body_class %}terminal{% endblock %}
+{% block head %}<script type="module" src="/static/chart.js"></script>{% endblock %}
+{% block toolbar %}
+<div class="search"><input id="search" type="search" placeholder="Search symbol  /" aria-label="Search symbol" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits"><ul id="hits" role="listbox" hidden></ul></div>
+<div class="seg" id="intervals" role="group" aria-label="Interval"></div>
+<select id="style" aria-label="Chart style"><option value="candles">Candles</option><option value="line">Line</option><option value="area">Area</option></select>
+<details class="menu" id="indicators"><summary>Indicators</summary><div>
+  <label><input type="checkbox" data-sma="20" checked> SMA 20</label>
+  <label><input type="checkbox" data-sma="50" checked> SMA 50</label>
+  <label><input type="checkbox" data-sma="200" checked> SMA 200</label>
+  <label><input type="checkbox" id="markers" checked> Event markers</label>
+  <label><input type="checkbox" id="adjusted"> Adjust for dividends</label>
+  <label>Lower pane <select id="pane"><option value="">None</option><option value="volatility">Volatility</option><option value="drawdown">Drawdown</option></select></label>
+</div></details>
+{% endblock %}
+{% block main %}
+<div class="workspace" data-ticker="{{ ticker }}" id="app">
+  <section class="chartbox" aria-label="Price chart">
+    <div class="legend"><strong id="symbol">{{ ticker }}</strong> <span id="name"></span> <span id="ohlc" class="num"></span></div>
+    <div id="sma-legend" class="legend small num"></div>
+    <div id="chart"></div>
+    <p id="chart-state" class="state" role="status">Loading chart…</p>
+    <div class="ranges"><div class="seg" id="ranges" role="group" aria-label="Range"></div><span id="asof"></span><span id="late" class="tag warn" hidden>Data is late</span></div>
+  </section>
+  <aside>
+    <button id="drawer" type="button">Watchlist</button>
+    <section id="watch" aria-label="Watchlist"><h2>Watchlist</h2><table><thead><tr><th>Symbol</th><th class="r">Last</th><th class="r">Chg %</th></tr></thead><tbody id="watchlist"></tbody></table></section>
+    <section id="company" aria-label="Company"><h2>Company</h2><div id="company-body"></div></section>
+  </aside>
+  <section class="tabs">
+    <div role="tablist" aria-label="Details">
+      <button role="tab" id="t-fin" aria-controls="p-fin" aria-selected="true">Key financials</button>
+      <button role="tab" id="t-report" aria-controls="p-report" aria-selected="false" tabindex="-1">Agent report</button>
+      <button role="tab" id="t-ask" aria-controls="p-ask" aria-selected="false" tabindex="-1">Ask</button>
+      <button role="tab" id="t-filings" aria-controls="p-filings" aria-selected="false" tabindex="-1">Filings</button>
+    </div>
+    <div role="tabpanel" id="p-fin" aria-labelledby="t-fin"></div>
+    <div role="tabpanel" id="p-report" aria-labelledby="t-report" hidden></div>
+    <div role="tabpanel" id="p-ask" aria-labelledby="t-ask" hidden>
+      <form id="ask"><input name="question" maxlength="500" minlength="3" required placeholder="How is its margin?" aria-label="Question"><button class="primary">Ask</button></form>
+      <div id="answers" aria-live="polite"></div>
+    </div>
+    <div role="tabpanel" id="p-filings" aria-labelledby="t-filings" hidden></div>
+  </section>
+</div>
+{% endblock %}
+{% block footer %}<footer>Prices: end of day, from this app's own database. Charts by <a href="https://www.tradingview.com/" rel="noopener">TradingView Lightweight Charts</a>.</footer>{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Operations · Voltaire{% endblock %}
+{% block head %}<script type="module" src="/static/ops.js"></script>{% endblock %}
+{% block main %}
+<h1>Operations</h1>
+<div id="summary" class="cards"><p class="state">Loading…</p></div>
+<h2>Incidents</h2><div id="incidents" class="scroll"></div>
+<h2>Last successful loads</h2><div id="loads" class="scroll"></div>
+<h2>Reconciliation, last 20 checks</h2><div id="recon" class="scroll"></div>
+{% endblock %}
