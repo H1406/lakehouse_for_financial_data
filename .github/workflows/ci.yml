@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "17"}
       - run: pip install -e '.[dev]'
-      - run: ruff check src spark_jobs dags scripts streaming tests
+      - run: ruff check src spark_jobs dags scripts streaming tests web agents
       - run: pytest -q tests/unit   # no network, no Docker; recorded fixtures only
 
   dbt:
@@ -34,8 +34,19 @@ jobs:
       - name: Create roles, schemas and lake_silver tables
         run: >
           psql -h localhost -U postgres -d warehouse -v ON_ERROR_STOP=1
-          -v etl_writer_pw=etl_writer -v dbt_pw=dbt -v grafana_ro_pw=x -v agent_ro_pw=x -v agent_rw_pw=x -v pii_admin_pw=x
+          -v etl_writer_pw=etl_writer -v dbt_pw=dbt -v grafana_ro_pw=x -v agent_ro_pw=x -v agent_rw_pw=x -v pii_admin_pw=x -v app_rw_pw=app_rw
           -f infra/postgres/init/sql/warehouse.sql
       - name: dbt build on seed-sized (empty source) data
         working-directory: dbt
         run: dbt deps && dbt build --target ci --profiles-dir .
+      - name: Web app tests on that schema
+        run: pip install -e '.[dev]' && bash scripts/web_test_db.sh && pytest -q web/tests
+
+  images:   # does every image still build? pushes nothing
+    runs-on: ubuntu-latest
+    strategy: {matrix: {image: [web, agents, airflow, iceberg-rest, producer, spark-stream]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f docker/${{ matrix.image }}.Dockerfile -t check:${{ matrix.image }} .
+      - uses: aquasecurity/trivy-action@0.33.1   # report only: fix critical findings or note why not in DECISIONS.md
+        with: {image-ref: "check:${{ matrix.image }}", severity: CRITICAL, ignore-unfixed: true, exit-code: "0"}

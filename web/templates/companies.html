@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Companies · Voltaire{% endblock %}
+{% block head %}<script type="module" src="/static/companies.js"></script>{% endblock %}
+{% block main %}
+<h1>Companies</h1>
+<div class="filters"><input type="search" id="q" placeholder="Search by name or ticker" aria-label="Search companies"><select id="sector" aria-label="Sector"><option value="">All sectors</option></select></div>
+<div id="list" class="scroll"><p class="state">Loading…</p></div>
+{% endblock %}

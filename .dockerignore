@@ -1,0 +1,11 @@
+.git
+.venv
+data
+incidents
+.env
+**/.DS_Store
+**/__pycache__
+dbt/target
+dbt/logs
+dbt/dbt_packages
+infra/aws

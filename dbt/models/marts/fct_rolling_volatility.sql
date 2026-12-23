@@ -6,20 +6,26 @@
 ) }}
 {#
   Incremental with two lookbacks:
-  - output: rows from the last 90 days are rewritten each run (late corrections, MERGE upsert).
+  - output: rows from the last 90 days are rewritten each run (late corrections, MERGE upsert), or from the
+    earliest missing row if that is older: a backfill that lands after the first daily load, or a new ticker.
   - input: windows need history *before* those rows. The z-score compares vol_20d with its trailing
     252 trading days, and vol_20d itself needs 20 returns: ~272 trading days ~ 395 calendar days,
-    plus the 90-day output window -> read 500 calendar days.
+    so read 410 calendar days before the first output row.
 #}
-{# coalesce: if the existing table is empty, max() is null and `>= null` would match nothing, forever. #}
-{% set output_lookback_days = 90 %}
-{% set input_lookback_days = 500 %}
+{# least() ignores nulls, so an empty table (max is null) starts at the first return. #}
+{% set output_start %}
+    (select least(
+        (select max(trade_date) - 90 from {{ this }}),
+        (select min(r.trade_date) from {{ ref('int_daily_returns') }} as r
+         left join {{ this }} as t on t.ticker = r.ticker and t.trade_date = r.trade_date
+         where t.ticker is null)))
+{% endset %}
 
 with returns as (
     select ticker, trade_date, log_return
     from {{ ref('int_daily_returns') }}
     {% if is_incremental() %}
-    where trade_date >= (select coalesce(max(trade_date), date '1900-01-01') - {{ input_lookback_days }} from {{ this }})
+    where trade_date >= {{ output_start }} - 410
     {% endif %}
 ),
 
@@ -58,5 +64,5 @@ select
          then (vol_20d - vol_20d_mean_1y) / vol_20d_std_1y end as vol_20d_zscore
 from zscore
 {% if is_incremental() %}
-where trade_date >= (select coalesce(max(trade_date), date '1900-01-01') - {{ output_lookback_days }} from {{ this }})
+where trade_date >= {{ output_start }}
 {% endif %}

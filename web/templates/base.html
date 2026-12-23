@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf" content="{{ csrf }}">
+  <title>{% block title %}Voltaire{% endblock %}</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% if user and not user.must_change_password %}
+<header class="top">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="20" height="20">Voltaire</a>
+  <nav aria-label="Main">
+    {% for key, href, label in [("chart", "/", "Chart"), ("companies", "/companies", "Companies"), ("reports", "/reports", "Reports"), ("ops", "/ops", "Operations")] %}
+    <a href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% block toolbar %}{% endblock %}
+  <details class="menu">
+    <summary>{{ user.username }}</summary>
+    <div>
+      <button type="button" id="theme">Switch theme</button>
+      <a href="/account/password">Change password</a>
+      <a href="/airflow/">Airflow</a>
+      <a href="/grafana/">Grafana</a>
+      <a href="/browser/">Data browser</a>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Log out</button></form>
+    </div>
+  </details>
+</header>
+{% endif %}
+<main>{% block main %}{% endblock %}</main>
+{% block footer %}{% endblock %}
+</body>
+</html>

@@ -432,6 +432,212 @@
     "overrides": []
    },
    "options": {}
+  },
+  {
+   "id": 13,
+   "title": "Web: p95 response time of the chart API",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "warehouse"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 57,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "warehouse"
+     },
+     "rawSql": "select date_trunc('minute', at) as time, 'p95' as metric, percentile_cont(0.95) within group (order by ms) as ms from app.request_log where $__timeFilter(at) and route = '/api/bars/{ticker}' group by 1 order by 1",
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "timeFrom": "24h"
+  },
+  {
+   "id": 14,
+   "title": "Web: requests and server errors per hour",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "warehouse"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 57,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "warehouse"
+     },
+     "rawSql": "select date_trunc('hour', at) as time, count(*) as requests, count(*) filter (where status >= 500) as errors from app.request_log where $__timeFilter(at) group by 1 order by 1",
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {},
+   "timeFrom": "7d"
+  },
+  {
+   "id": 15,
+   "title": "LLM spend per day and agent (USD, upper bound)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "warehouse"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 65,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "warehouse"
+     },
+     "rawSql": "select date_trunc('day', created_at, 'UTC') as time, agent as metric, coalesce(sum((payload -> 'usage' ->> 'prompt_tokens')::numeric * 0.30 + (payload -> 'usage' ->> 'completion_tokens')::numeric * 1.20), 0) / 1e6 as usd from agent.run_log where event = 'final' and payload @? '$.usage.prompt_tokens ? (@.type() == \"number\")' and $__timeFilter(created_at) group by 1, 2 order by 1",
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "timeFrom": "30d"
+  },
+  {
+   "id": 16,
+   "title": "Agent reports: status, warnings, cost",
+   "type": "table",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "warehouse"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 65,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "warehouse"
+     },
+     "rawSql": "select created_at, ticker, focus, status, warnings, seconds, tokens_in + tokens_out as tokens, cost_usd, feedback from app.analyses order by id desc limit 50",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 17,
+   "title": "Failed logins per hour",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "warehouse"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 73,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "warehouse"
+     },
+     "rawSql": "select date_trunc('hour', attempted_at) as time, count(*) as failed from app.login_attempts where not ok and $__timeFilter(attempted_at) group by 1 order by 1",
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {},
+   "timeFrom": "7d"
+  },
+  {
+   "id": 18,
+   "title": "Agent runs stopped by a guardrail",
+   "type": "table",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "warehouse"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 73,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "warehouse"
+     },
+     "rawSql": "select created_at, agent, payload ->> 'stopped_by' as stopped_by, payload ->> 'seconds' as seconds from agent.run_log where event = 'final' and payload ->> 'stopped_by' <> 'final' order by id desc limit 50",
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
   }
  ]
 }

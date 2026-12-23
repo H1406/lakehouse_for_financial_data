@@ -57,3 +57,13 @@ equal the Spark version. Iceberg 1.12 ships runtimes for Spark 3.5, 4.0 and 4.1 
 | sqlglot / jinja2 / pyyaml | 30.35.0 / 3.1.6 / 6.0.4 | agents image, dev |
 | torch / sentence-transformers | 2.15.0+cpu / 6.3.0 | agents image only |
 | LLM | DeepSeek API, model `deepseek-flash` (configurable `DEEPSEEK_MODEL`, e.g. `deepseek-v4-pro`), thinking mode | checked against api-docs.deepseek.com on 2026-11-26 |
+
+## AWS deployment and web app (checked 2026-12-22)
+
+| Component | Version | Where |
+|---|---|---|
+| Terraform / aws provider / random provider | 1.16.6 / 6.75.0 / 3.9.1 | `infra/aws`, locked in `.terraform.lock.hcl` |
+| RDS PostgreSQL | 16.16 | same major version as the local container |
+| Caddy | `caddy:2.11.9-alpine` | HTTPS; certificates for IP addresses need ≥ 2.10 |
+| fastapi / uvicorn | 0.168.4 / 0.58.0 | web image, dev |
+| Lightweight Charts | 5.4.0 | `web/static/vendor`, Apache 2.0 |

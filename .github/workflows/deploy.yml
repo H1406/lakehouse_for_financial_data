@@ -1,0 +1,21 @@
+name: deploy
+on:
+  workflow_run: {workflows: [ci], types: [completed], branches: [main]}   # only after green CI
+  workflow_dispatch:
+
+permissions: {id-token: write, contents: read}   # id-token: GitHub signs a token that AWS exchanges for the CI role
+concurrency: {group: deploy, cancel-in-progress: false}
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: prod   # waits for a manual approval; the AWS role trusts only this environment
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.workflow_run.head_sha || github.sha }}"}
+      - uses: aws-actions/configure-aws-credentials@v5
+        with: {role-to-assume: "${{ vars.AWS_CI_ROLE }}", aws-region: ap-southeast-1}
+      - uses: docker/setup-buildx-action@v3
+      - run: scripts/release.sh   # exits 1 when the server rolled back

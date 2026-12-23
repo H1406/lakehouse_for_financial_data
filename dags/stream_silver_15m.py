@@ -4,9 +4,8 @@ The stream itself is a separate long-running service; Airflow only schedules bat
 
 from datetime import datetime
 
-from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import dag, task
-from common import DEFAULT_ARGS, SILVER_CRYPTO, run_date, spark_submit
+from common import DEFAULT_ARGS, SILVER_CRYPTO, run_date, spark_task
 
 from lakehouse.ops import connect
 from lakehouse.warehouse_copy import copy_table
@@ -19,12 +18,8 @@ class StreamStalled(Exception):
 @dag(schedule="*/15 * * * *", start_date=datetime(2026, 11, 1), catchup=False, default_args=DEFAULT_ARGS,
      max_active_runs=1, tags=["crypto", "stream"])
 def stream_silver_15m():
-    dedup = BashOperator(
-        task_id="spark_dedup_trades",
-        bash_command=spark_submit("silver_crypto_trades",
-                                  "--until '{{ (dag_run.data_interval_end or dag_run.run_after) | ts }}' "
-                                  "--run-id '{{ run_id }}'"),
-    )
+    dedup = spark_task("spark_dedup_trades", "silver_crypto_trades",
+                       "--until '{{ (dag_run.data_interval_end or dag_run.run_after) | ts }}' --run-id '{{ run_id }}'")
 
     @task(outlets=[SILVER_CRYPTO])
     def copy_bars_to_pg(dag_run=None, run_id=None) -> dict:

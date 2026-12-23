@@ -1,0 +1,6 @@
+# Installed by deploy.sh as /etc/cron.d/lakehouse. The server clock is UTC.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * root bash /opt/lakehouse/current/scripts/host_watch.sh 2>&1 | logger -t lakehouse-watch
+# 06:45 Vietnam time: after the daily load, while the server is up in the building phase
+45 23 * * * root bash /opt/lakehouse/current/scripts/db_dump.sh 2>&1 | logger -t lakehouse-dump

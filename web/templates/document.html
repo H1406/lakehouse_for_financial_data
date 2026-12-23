@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.doc_id }} · Voltaire{% endblock %}
+{% block main %}
+<p><a href="/chart/{{ doc.doc_id.split('-')[0] }}">Back to the chart</a></p>
+<article class="report">{{ html | safe }}</article>
+{% endblock %}

@@ -1,0 +1,199 @@
+name: lakehouse
+# Production on one EC2 host (docs/OPERATIONS.md). Standalone, not an override of docker-compose.yml: what you read
+# here is all that runs. Images come from ECR by commit SHA, no source is mounted, only caddy publishes ports.
+# S3_ENDPOINT and AWS keys are absent on purpose: clients then use real S3 with the instance role.
+
+x-common: &common
+  restart: unless-stopped
+  logging: {driver: json-file, options: {max-size: 20m, max-file: "3"}}
+
+x-app-env: &app-env
+  AWS_REGION: ${S3_REGION}
+  S3_REGION: ${S3_REGION}
+  LAKE_BUCKET: ${LAKE_BUCKET}
+  ICEBERG_REST_URI: http://iceberg-rest:8181
+  PG_HOST: ${PG_HOST}
+  ETL_WRITER_PASSWORD: ${ETL_WRITER_PASSWORD}
+
+services:
+  caddy:
+    <<: *common
+    image: caddy:2.11.9-alpine
+    ports: ["80:80", "443:443"]
+    environment: {PUBLIC_IP: "${PUBLIC_IP}"}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data  # certificates: losing them means asking Let's Encrypt again (rate limited)
+    networks: [edge, data]  # `data` too, because it also fronts Airflow, Grafana and the data browser
+    mem_limit: 128m
+
+  web:
+    <<: *common
+    image: ${REGISTRY}/lakehouse/web:${SHA}
+    environment:
+      PG_HOST: ${PG_HOST}
+      APP_RW_PASSWORD: ${APP_RW_PASSWORD}
+      WEB_ADMIN_USER: ${WEB_ADMIN_USER}
+      WEB_ADMIN_PASSWORD: ${WEB_ADMIN_PASSWORD}
+    networks: [edge]
+    mem_limit: 320m
+
+  agents:
+    <<: *common
+    image: ${REGISTRY}/lakehouse/agents:${SHA}
+    environment:
+      <<: *app-env
+      AGENT_RO_PASSWORD: ${AGENT_RO_PASSWORD}
+      AGENT_RW_PASSWORD: ${AGENT_RW_PASSWORD}
+      PII_ADMIN_PASSWORD: ${PII_ADMIN_PASSWORD}
+      PII_HMAC_SECRET: ${PII_HMAC_SECRET}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      AIRFLOW_API_URL: http://airflow:8080/airflow
+      TRIAGE_ON_ALERT: "true"
+    volumes:
+      - agents-data:/opt/lakehouse/data
+      - incidents:/opt/lakehouse/incidents
+    networks: [edge, data]
+    mem_limit: 1400m
+
+  iceberg-rest:
+    <<: *common
+    image: ${REGISTRY}/lakehouse/iceberg-rest:${SHA}
+    environment:
+      AWS_REGION: ${S3_REGION}
+      CATALOG_URI: jdbc:postgresql://${PG_HOST}:5432/iceberg_catalog?sslmode=require
+      CATALOG_JDBC_USER: iceberg
+      CATALOG_JDBC_PASSWORD: ${ICEBERG_CATALOG_PASSWORD}
+      CATALOG_WAREHOUSE: s3://${LAKE_BUCKET}/warehouse
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      JAVA_TOOL_OPTIONS: -Xmx256m
+    networks: [data]
+    mem_limit: 512m
+
+  airflow:
+    <<: *common
+    image: ${REGISTRY}/lakehouse/airflow:${SHA}
+    command: standalone
+    hostname: airflow
+    environment:
+      <<: *app-env
+      DBT_PASSWORD: ${DBT_PASSWORD}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      DAILY_LOAD_PING_URL: ${DAILY_LOAD_PING_URL:-}
+      KAFKA_BOOTSTRAP: redpanda:9092
+      PYTHONPATH: /opt/lakehouse/src:/opt/lakehouse
+      SPARK_DRIVER_MEMORY: 1g
+      DBT_FRESHNESS_ARGS: --exclude source:lake_silver.crypto_bars_1m
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/lakehouse/dags
+      AIRFLOW__CORE__PARALLELISM: "4"
+      # Airflow itself still treats every visitor as admin. Caddy lets nobody in without the web app's admin session,
+      # and the triage agent reads its API over the private network.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+      AIRFLOW__API__BASE_URL: https://${PUBLIC_IP}/airflow
+      AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://localhost:8080/airflow/execution/
+      AIRFLOW__API__WORKERS: "1"
+      AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@${PG_HOST}:5432/airflow?sslmode=require
+      AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_SIZE: "3"  # a 1 GB database allows few connections
+      AIRFLOW__DATABASE__SQL_ALCHEMY_MAX_OVERFLOW: "3"
+    volumes:
+      - airflow-data:/opt/lakehouse/data
+      - airflow-logs:/opt/airflow/logs
+      - dbt-target:/opt/lakehouse/dbt/target
+    networks: [data]
+    mem_limit: 4300m  # Airflow plus one Spark JVM
+
+  data-browser:
+    <<: *common
+    image: ${REGISTRY}/lakehouse/airflow:${SHA}
+    command: ["python", "/opt/lakehouse/scripts/data_browser.py"]
+    environment:
+      <<: *app-env
+      DBT_PASSWORD: ${DBT_PASSWORD}
+      PYTHONPATH: /opt/lakehouse/src:/opt/lakehouse
+    volumes:
+      - airflow-data:/opt/lakehouse/data:ro
+      - dbt-target:/opt/lakehouse/dbt/target:ro
+    networks: [data]
+    mem_limit: 400m
+
+  grafana:
+    <<: *common
+    image: grafana/grafana:13.2.7
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_SERVER_ROOT_URL: https://${PUBLIC_IP}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GRAFANA_RO_PASSWORD: ${GRAFANA_RO_PASSWORD}
+      PG_HOST: ${PG_HOST}
+      PG_SSLMODE: require
+      ALERTS_TOPIC_ARN: ${ALERTS_TOPIC_ARN}
+      AWS_REGION: ${S3_REGION}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/contact-points.prod.yaml:/etc/grafana/provisioning/alerting/contact-points.yaml:ro
+      - grafana-data:/var/lib/grafana
+    networks: [data]
+    mem_limit: 700m
+
+  # --- stream session only (scripts/stream_session.sh): no restart policy, so a reboot never starts them ---
+  redpanda:
+    profiles: [stream]
+    image: redpandadata/redpanda:v26.3.1
+    command:
+      - redpanda start --mode dev-container --smp 1 --memory 700M --overprovisioned
+      - --kafka-addr PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr PLAINTEXT://redpanda:9092
+    volumes: [redpanda-data:/var/lib/redpanda/data]
+    networks: [data]
+    mem_limit: 900m
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      retries: 30
+
+  producer:
+    profiles: [stream]
+    image: ${REGISTRY}/lakehouse/producer:${SHA}
+    environment: {KAFKA_BOOTSTRAP: "redpanda:9092", CRYPTO_SYMBOLS: "btcusdt,ethusdt,solusdt"}
+    networks: [data]
+    mem_limit: 200m
+    depends_on: {redpanda: {condition: service_healthy}}
+
+  equity-producer:
+    profiles: [stream]
+    image: ${REGISTRY}/lakehouse/producer:${SHA}
+    command: ["python", "-u", "/app/equity_producer.py"]
+    environment: {KAFKA_BOOTSTRAP: "redpanda:9092", QUOTE_DELAY_MINUTES: "10", POLL_SECONDS: "60", STARTUP_PERIOD: 5d}
+    networks: [data]
+    mem_limit: 350m
+    depends_on: {redpanda: {condition: service_healthy}}
+
+  spark-stream:
+    profiles: [stream]
+    image: ${REGISTRY}/lakehouse/spark-stream:${SHA}
+    environment: {<<: *app-env, KAFKA_BOOTSTRAP: "redpanda:9092"}
+    networks: [data]
+    mem_limit: 1800m
+    depends_on: {redpanda: {condition: service_healthy}}
+
+networks:
+  edge:
+    ipam: {config: [{subnet: 172.30.0.0/24}]}  # fixed: host_watch.sh blocks it from the instance's credentials
+  data: {}
+
+volumes:
+  caddy-data:
+  agents-data:
+  incidents:
+  airflow-data:
+  airflow-logs:
+  dbt-target:
+  grafana-data:
+  redpanda-data:

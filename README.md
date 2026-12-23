@@ -73,6 +73,13 @@ fault, and `make eval` scores retrieval (no LLM), QA answers and triage diagnose
 | http://localhost:8501 | data browser (Postgres, Iceberg tables and files) |
 | http://localhost:8090 | agents service (`/ask`, `/triage`, `/fact-sheets/refresh`, `/grafana-webhook`) |
 
+## Web app and AWS
+
+A FastAPI web app shows price charts with indicators and events, company financials from SEC filings, and reports that an
+agent writes from them, with every source checked by code. It runs on the laptop (`make web`) and on AWS: one EC2 server with
+Docker Compose, RDS and S3, built with Terraform (`infra/aws/`) and deployed by commit with a smoke test and automatic
+rollback (`make release`). See [docs/OPERATIONS.md](docs/OPERATIONS.md) and [docs/COST.md](docs/COST.md).
+
 ## Guarantees
 
 - **Idempotent batch:** Bronze replaces exactly its `(_source, _logical_date)` slice in one Iceberg commit. Silver

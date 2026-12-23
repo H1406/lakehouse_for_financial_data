@@ -8,7 +8,7 @@ Query B (bars_1m): 2-minute event-time watermark + 1-minute tumbling window -> s
 Query C (equity_bars): delayed (>= 10 min) yfinance 1m bars from topic `equity_bars_1m`; good rows ->
   bronze.equity_bars_1m (raw, at-least-once), then MERGE into silver.equity_bars_1m on (ticker, minute), so
   bars re-published after a producer restart are absorbed. Metrics -> ops.stream_metrics.
-Checkpoints live in s3a://lake/checkpoints/<query>. Changing a query's logic may need a new checkpoint path.
+Checkpoints live in s3a://<LAKE_BUCKET>/checkpoints/<query>. Changing a query's logic may need a new checkpoint path.
 """
 
 import os
@@ -28,7 +28,7 @@ from spark_jobs.common import latest_per_key, spark_session
 TOPIC = os.getenv("KAFKA_TOPIC", "crypto_trades")
 EQUITY_TOPIC = os.getenv("EQUITY_TOPIC", "equity_bars_1m")
 # v2: new path after moving the catalog from SQLite to Postgres (old offsets pointed at tables that no longer exist).
-CHECKPOINTS = os.getenv("CHECKPOINT_ROOT", "s3a://lake/checkpoints/v2")
+CHECKPOINTS = os.getenv("CHECKPOINT_ROOT", f"s3a://{settings().lake_bucket}/checkpoints/v2")
 WATERMARK = "2 minutes"
 TRIGGER = "30 seconds"
 
@@ -257,12 +257,14 @@ def main() -> None:
         "spark.sql.shuffle.partitions": "4",
         # Binance uses fields that differ only by case (t/T, e/E, m/M).
         "spark.sql.caseSensitive": "true",
-        "spark.hadoop.fs.s3a.endpoint": s.s3_endpoint,
-        "spark.hadoop.fs.s3a.path.style.access": "true",
-        "spark.hadoop.fs.s3a.connection.ssl.enabled": "false",
-        "spark.hadoop.fs.s3a.access.key": s.s3_access_key,
-        "spark.hadoop.fs.s3a.secret.key": s.s3_secret_key.get_secret_value(),
         "spark.hadoop.fs.s3a.endpoint.region": s.s3_region,
+        **({  # SeaweedFS on the laptop; on AWS s3a finds S3 and the instance role by itself
+            "spark.hadoop.fs.s3a.endpoint": s.s3_endpoint,
+            "spark.hadoop.fs.s3a.path.style.access": "true",
+            "spark.hadoop.fs.s3a.connection.ssl.enabled": "false",
+            "spark.hadoop.fs.s3a.access.key": s.s3_access_key,
+            "spark.hadoop.fs.s3a.secret.key": s.s3_secret_key.get_secret_value(),
+        } if s.s3_endpoint else {}),
     })
     def kafka(topic: str) -> DataFrame:
         return (

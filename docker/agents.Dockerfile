@@ -10,4 +10,9 @@ ENV HF_HOME=/models
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
 ENV HF_HUB_OFFLINE=1 PYTHONPATH=/opt/lakehouse/src:/opt/lakehouse
 WORKDIR /opt/lakehouse
+COPY src src
+COPY agents agents
+COPY runbooks runbooks
+COPY tests tests
+COPY docs docs
 CMD ["python", "-u", "-m", "agents.service"]

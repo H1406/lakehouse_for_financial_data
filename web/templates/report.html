@@ -1,0 +1,4 @@
+{% extends "base.html" %}
+{% block title %}Report {{ analysis_id }} · Voltaire{% endblock %}
+{% block head %}<script type="module" src="/static/reports.js"></script>{% endblock %}
+{% block main %}<div id="report" data-id="{{ analysis_id }}"><p class="state">Loading…</p></div>{% endblock %}

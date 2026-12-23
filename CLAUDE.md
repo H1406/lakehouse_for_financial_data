@@ -47,20 +47,26 @@ make eval          # retrieval metrics (no LLM) + QA answers + triage on injecte
 make dashboard     # regenerate Grafana dashboard + alert rules
 make perf          # Spark tuning benchmark (stop the stream first)
 make browse        # data browser on :8501
+make web           # web app on the laptop, against the local database
+make test-web      # web app tests (own throwaway database)
+make release       # build the last commit, deploy it to AWS, smoke-test, roll back on failure
+make aws-up / make aws-down / make aws-shell   # the AWS server (docs/OPERATIONS.md)
+make stream-session MINUTES=90   # planned stream run on AWS; the agents pause meanwhile
 ```
 
 dbt runs from `dbt/` with `--profiles-dir .`. Use `--target ci` for the seed-sized CI database.
 
 ## Repository map
 
-- `infra/`: docker-compose, Grafana provisioning, Postgres init SQL (schemas, roles, grants)
+- `infra/`: docker-compose, Grafana provisioning, Postgres init SQL (schemas, roles, grants); `infra/aws/` Terraform, `infra/compose.prod.yml` + `infra/caddy/` for the AWS server
+- `web/`: FastAPI web app (login, charts, companies, reports, operations) + static files + tests
 - `docker/`: images. The Airflow image includes JDK 17, pyspark and **baked** Iceberg/Kafka JARs.
 - `src/lakehouse/`: shared Python package (`config`, `ops`, `ingestion`, `iceberg`, `docs_gen`)
 - `spark_jobs/`: PySpark entry points (streaming, Bronze → Silver, copy to Postgres, maintenance)
 - `streaming/`: `producer.py` (Binance WebSocket → Redpanda), `equity_producer.py` (delayed yfinance 1m bars → Redpanda)
 - `dags/`: Airflow 3 DAGs (thin: call functions in `src/` or `spark-submit` jobs in `spark_jobs/`)
 - `dbt/`: staging → intermediate → marts, seeds, singular tests
-- `agents/`: `core/` (DeepSeek client, agent loop + guardrails, tools, run log), `retrieval/` (fact sheets, embeddings, hybrid search), `qa/` (QA agent + SQL guard), `triage/`, `pii/`, `eval/`, `service.py` (HTTP service: own container)
+- `agents/`: `core/` (DeepSeek client, agent loop + guardrails, tools, run log), `retrieval/` (fact sheets, embeddings, hybrid search), `qa/` (QA agent + SQL guard), `analysis/` (company reports), `triage/`, `pii/`, `eval/`, `service.py` (HTTP service: own container)
 - `runbooks/`: Markdown runbooks (also the triage agent's knowledge base)
 - `scripts/`: init, fault injection, perf data scaling, dashboard generation
 - `tests/`: `unit/`, `unit/spark/`, `integration/`, `fixtures/` (recorded API responses)
@@ -140,6 +146,7 @@ dbt runs from `dbt/` with `--profiles-dir .`. Use `--target ci` for the seed-siz
 - **Airflow 3 manual runs have no logical date** (`ds` is None for `airflow dags trigger` / UI runs). Use `common.run_date(dag_run)` / `common.RUN_DATE`, never `ds`.
 - **Agents:** DeepSeek requires every assistant `reasoning_content` to be sent back when `tools` are present (else HTTP 400). Keep torch/sentence-transformers in the agents image, never in the Airflow image.
 - **Incidents:** at most one open incident per failed DAG run (partial unique index). Mark resolved with `resolved_at` (and `human_verdict`).
+- **AWS:** `S3_ENDPOINT` and S3 keys are empty there (real S3, instance role). Spark tasks go through `spark_task()` (pool `spark`, one at a time). Secrets are in Parameter Store under `/lakehouse/prod/`.
 - **RAM:** if containers get OOM-killed, use `make up-core` and stop the stream; set Spark driver memory to 2 GB.
 
 ## Definition of done (for any feature)

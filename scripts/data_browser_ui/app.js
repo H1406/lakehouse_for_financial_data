@@ -60,7 +60,7 @@ const fmt = {
 
 async function api(path, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ""));
-  const r = await fetch(`/api/${path}${q.toString() ? "?" + q : ""}`);
+  const r = await fetch(`api/${path}${q.toString() ? "?" + q : ""}`);
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
   if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
@@ -367,7 +367,7 @@ function nodePanel(F, n, onPick) {
   const href = nodeHref(n);
   const up = F.edges.filter((e) => e.to === n.id), down = F.edges.filter((e) => e.from === n.id);
   const statPairs = Object.entries(st).map(([k, v]) => [k, k === "bytes" ? fmt.bytes(v) : k === "updated" ? `${v} (${fmt.ago(v)})` : typeof v === "number" ? fmt.n(v) : String(v)]);
-  const loc = n.location ? n.location.replace(/^s3:\/\/lake\/?/, "") : null;
+  const loc = n.location ? n.location.replace(/^s3:\/\/[^/]+\/?/, "") : null;
   return [
     h("div", { class: "muted small", text: `${LAYER_LABEL[n.layer] || n.layer}` }),
     h("h1", { text: n.label }),
@@ -460,7 +460,7 @@ async function viewStorage() {
     h("h2", { text: "On disk vs. live, per Iceberg table" }), overhead));
 
   const rows = await Promise.all(ice.map(async (n) => {
-    const prefix = n.location.replace(/^s3:\/\/lake\/?/, "");
+    const prefix = n.location.replace(/^s3:\/\/[^/]+\/?/, "");
     try { const d = await api("dirsize", { root: "s3", path: prefix }); return { n, prefix, d }; } catch (err) { return { n, prefix, err }; }
   }));
   let other = null;
@@ -556,7 +556,7 @@ async function viewFiles(root, path) {
 
 function layoutDiagram(t) {
   const cur = t.snapshots.find((x) => x.id === t.current_snapshot);
-  const rel = (p) => p.replace(/^s3:\/\/lake\/?/, "");
+  const rel = (p) => p.replace(/^s3:\/\/[^/]+\/?/, "");
   const manifestBytes = (t.manifests || []).reduce((a, m) => a + m.bytes, 0);
   const steps = [
     { title: "metadata.json", sub: `format v${t.format_version} · ${t.snapshots.length} snapshots kept`, href: `#/files/s3/${rel(t.metadata_location)}`, store: "local", n: 1 },
@@ -584,7 +584,7 @@ function layoutDiagram(t) {
 async function viewIceberg(name) {
   const [t, F] = await Promise.all([api("iceberg", { table: name, limit: 20 }), getFlow()]);
   const n = F.byId[t.node];
-  const rel = t.location.replace(/^s3:\/\/lake\/?/, "");
+  const rel = t.location.replace(/^s3:\/\/[^/]+\/?/, "");
   const parts = (t.partitions || []).slice(-40);
   const smallFiles = (t.size_histogram || []).slice(0, 2).reduce((a, b) => a + b.files, 0);
   app.replaceChildren(page(
@@ -609,13 +609,13 @@ async function viewIceberg(name) {
     grid(["snapshot", "at", "operation", "added rows", "added files", "deleted files", "total rows", "manifest list"],
       t.snapshots.map((x) => [x.id === t.current_snapshot ? `${x.id} (current)` : x.id, x.at, x.operation, x.summary["added-records"] ?? null, x.summary["added-data-files"] ?? null,
         x.summary["deleted-data-files"] ?? null, x.summary["total-records"] ?? null, x.manifest_list.split("/").pop()]),
-      { cell: (i, v, ri) => (i === 7 ? h("td", {}, link(`#/files/s3/${t.snapshots[ri].manifest_list.replace(/^s3:\/\/lake\/?/, "")}`, v)) : i >= 3 && i <= 6 && v !== null ? h("td", { class: "num", text: fmt.n(v) }) : null) }),
+      { cell: (i, v, ri) => (i === 7 ? h("td", {}, link(`#/files/s3/${t.snapshots[ri].manifest_list.replace(/^s3:\/\/[^/]+\/?/, "")}`, v)) : i >= 3 && i <= 6 && v !== null ? h("td", { class: "num", text: fmt.n(v) }) : null) }),
     t.manifests ? h("div", {}, h("h2", { text: "Manifests of the current snapshot" }),
       grid(["manifest", "size", "added files", "existing files", "deleted files"], t.manifests.map((m) => [m.path.split("/").pop(), m.bytes, m.added, m.existing, m.deleted]),
-        { cell: (i, v, ri) => (i === 0 ? h("td", {}, link(`#/files/s3/${t.manifests[ri].path.replace(/^s3:\/\/lake\/?/, "")}`, v)) : i === 1 ? h("td", { class: "num", text: fmt.bytes(v) }) : null) })) : null,
+        { cell: (i, v, ri) => (i === 0 ? h("td", {}, link(`#/files/s3/${t.manifests[ri].path.replace(/^s3:\/\/[^/]+\/?/, "")}`, v)) : i === 1 ? h("td", { class: "num", text: fmt.bytes(v) }) : null) })) : null,
     t.files ? h("div", {}, h("h2", { text: `Data files (${t.files.length} of ${fmt.n(t.files_total)})` }),
       grid(["file", "partition", "rows", "size"], t.files.map((f) => [f.path.split("/").pop(), f.partition, f.records, f.bytes]),
-        { cell: (i, v, ri) => (i === 0 ? h("td", {}, link(`#/files/s3/${t.files[ri].path.replace(/^s3:\/\/lake\/?/, "")}`, fmt.short(v, 48))) : i === 3 ? h("td", { class: "num", text: fmt.bytes(v) }) : null), maxHeight: "360px" })) : null,
+        { cell: (i, v, ri) => (i === 0 ? h("td", {}, link(`#/files/s3/${t.files[ri].path.replace(/^s3:\/\/[^/]+\/?/, "")}`, fmt.short(v, 48))) : i === 3 ? h("td", { class: "num", text: fmt.bytes(v) }) : null), maxHeight: "360px" })) : null,
     t.rows ? h("div", {}, h("h2", { text: `First ${t.rows.length} rows` }), grid(t.names, t.rows)) : null,
     h("h2", { text: "Table properties" }), grid(["property", "value"], Object.entries(t.properties)),
   ));

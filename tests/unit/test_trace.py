@@ -24,3 +24,9 @@ def test_non_json_values_become_strings_and_long_strings_are_cut():
     out = scrub_tree({"d": date(2026, 11, 26), "big": "x " * 5000, "n": None, "ok": True})
     assert out["d"] == "2026-11-26" and out["n"] is None and out["ok"] is True
     assert len(out["big"]) <= 4000
+
+
+def test_token_counts_survive_but_token_strings_do_not():
+    # The LLM spend cap reads usage.prompt_tokens back from the log.
+    out = scrub_tree({"usage": {"prompt_tokens": 1200, "completion_tokens": 30}, "access_token": "abc"})
+    assert out == {"usage": {"prompt_tokens": 1200, "completion_tokens": 30}, "access_token": "***"}

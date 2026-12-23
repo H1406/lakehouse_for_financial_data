@@ -1,4 +1,4 @@
-"""Shared SparkSession: catalog `lake` = Iceberg REST catalog on SeaweedFS S3, AQE on.
+"""Shared SparkSession: catalog `lake` = Iceberg REST catalog on S3 (SeaweedFS on the laptop), AQE on.
 
 JARs (iceberg-spark-runtime, iceberg-aws-bundle, Kafka connector) are baked into the images.
 """
@@ -12,7 +12,7 @@ from pyspark.sql.window import Window
 
 
 def spark_session(app: str, extra: dict[str, str] | None = None) -> SparkSession:
-    endpoint = os.getenv("S3_ENDPOINT", "http://seaweedfs:8333")
+    endpoint = os.getenv("S3_ENDPOINT")  # unset on AWS: real S3 with the instance role
     builder = (
         SparkSession.builder.appName(app)
         .master(os.getenv("SPARK_MASTER", "local[*]"))
@@ -21,10 +21,8 @@ def spark_session(app: str, extra: dict[str, str] | None = None) -> SparkSession
         .config("spark.sql.catalog.lake", "org.apache.iceberg.spark.SparkCatalog")
         .config("spark.sql.catalog.lake.type", "rest")
         .config("spark.sql.catalog.lake.uri", os.getenv("ICEBERG_REST_URI", "http://iceberg-rest:8181"))
-        .config("spark.sql.catalog.lake.warehouse", "s3://lake/warehouse")
+        .config("spark.sql.catalog.lake.warehouse", f"s3://{os.getenv('LAKE_BUCKET', 'lake')}/warehouse")
         .config("spark.sql.catalog.lake.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
-        .config("spark.sql.catalog.lake.s3.endpoint", endpoint)
-        .config("spark.sql.catalog.lake.s3.path-style-access", "true")
         .config("spark.sql.catalog.lake.client.region", os.getenv("S3_REGION", "us-east-1"))
         .config("spark.sql.defaultCatalog", "lake")
         .config("spark.sql.adaptive.enabled", "true")
@@ -33,6 +31,9 @@ def spark_session(app: str, extra: dict[str, str] | None = None) -> SparkSession
         .config("spark.sql.shuffle.partitions", os.getenv("SPARK_SHUFFLE_PARTITIONS", "16"))
         .config("spark.ui.showConsoleProgress", "false")
     )
+    if endpoint:
+        builder = (builder.config("spark.sql.catalog.lake.s3.endpoint", endpoint)
+                   .config("spark.sql.catalog.lake.s3.path-style-access", "true"))
     for k, v in (extra or {}).items():
         builder = builder.config(k, v)
     spark = builder.getOrCreate()
