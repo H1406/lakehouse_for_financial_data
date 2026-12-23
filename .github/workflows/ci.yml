@@ -48,5 +48,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f docker/${{ matrix.image }}.Dockerfile -t check:${{ matrix.image }} .
-      - uses: aquasecurity/trivy-action@0.33.1   # report only: fix critical findings or note why not in DECISIONS.md
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25   # v0.36.0, by commit: a tag can be moved. Report only: fix critical findings or note why not in DECISIONS.md
         with: {image-ref: "check:${{ matrix.image }}", severity: CRITICAL, ignore-unfixed: true, exit-code: "0"}

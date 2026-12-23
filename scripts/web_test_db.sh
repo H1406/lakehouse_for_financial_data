@@ -7,4 +7,5 @@ if [ -n "${CI:-}" ]; then pg() { "$1" -h localhost -U postgres "${@:2}"; }
 else pg() { docker exec -i lakehouse-postgres-1 "$1" -U postgres "${@:2}"; }; fi
 pg dropdb --if-exists web_test
 pg createdb web_test
-pg pg_dump --schema-only warehouse | pg psql -q -v ON_ERROR_STOP=1 -d web_test >/dev/null
+# A pg_dump newer than the server (GitHub's runner has 18) writes a setting Postgres 16 does not know.
+pg pg_dump --schema-only warehouse | sed '/^SET transaction_timeout/d' | pg psql -q -v ON_ERROR_STOP=1 -d web_test >/dev/null

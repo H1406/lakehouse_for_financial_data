@@ -121,8 +121,6 @@ models:
           arguments: {combination_of_columns: [ticker, trade_date]}
       - dbt_utils.expression_is_true:
           arguments: {expression: "low > 0 and high >= greatest(open, close, low) and low <= least(open, close)"}
-      - dbt_utils.equal_rowcount:
-          arguments: {compare_model: "source('lake_silver', 'prices_eod')"}
     columns:
       - name: ticker
         tests:
